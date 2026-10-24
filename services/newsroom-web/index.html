@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Newsroom</title>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6a65; --line: #e2e0d8;
+  --accent: #0b5cad; --accent-text: #ffffff; --ok: #1f7a3a; --warn: #9a5b00; --err: #b3261e; --chip: #eef2f8;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161615; --panel: #1f1f1d; --text: #ecebe6; --muted: #a3a29b; --line: #33332f;
+          --accent: #6aa8f0; --accent-text: #0d1b2a; --ok: #6cc48a; --warn: #e0a64a; --err: #f08b84; --chip: #23303f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 1; }
+header h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+nav { display: flex; gap: 4px; flex: 1; }
+nav button { border: 0; background: none; color: var(--muted); padding: 8px 12px; border-radius: 6px; font: inherit; cursor: pointer; }
+nav button[aria-selected="true"] { background: var(--chip); color: var(--text); font-weight: 600; }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+button.primary, button.secondary { font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer; border: 1px solid var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-text); }
+button.secondary { background: none; color: var(--accent); }
+button.danger { font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer; background: none; color: var(--err); border: 1px solid var(--err); }
+.data { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; }
+.data h2 { font-size: 14px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.data-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.data-row .grow { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.data .status { margin-top: 6px; color: var(--muted); }
+.data .status.err { color: var(--err); }
+.data .status.ok { color: var(--ok); }
+button:disabled { opacity: .5; cursor: default; }
+select, input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
+.login { max-width: 360px; margin: 12vh auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+.login h2 { margin: 0 0 4px; }
+.login p { color: var(--muted); margin: 0 0 16px; }
+.login label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+.login input { width: 100%; }
+.login button { margin-top: 16px; width: 100%; }
+.toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
+.toolbar .grow { flex: 1; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.card h3 { margin: 0 0 2px; font-size: 16px; }
+.meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.standfirst { margin: 6px 0 0; }
+details { margin-top: 6px; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details div { white-space: pre-wrap; max-height: 240px; overflow: auto; font-size: 14px; margin-top: 6px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.chip { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--chip); }
+.chip.wait { color: var(--warn); }
+.chip.ok { color: var(--ok); }
+.status { min-height: 1.2em; font-size: 13px; }
+.status.err { color: var(--err); }
+.status.ok { color: var(--ok); }
+.empty { color: var(--muted); text-align: center; padding: 40px 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<!-- The 9 sections of the newsroom database (migration 00001); tests/unit/test_newsroom_web.py keeps them equal to configs/section_map.yaml. -->
+<template id="section-options">
+  <option value="sport">Sport</option>
+  <option value="arts">Arts</option>
+  <option value="screen">Screen</option>
+  <option value="lifestyle">Lifestyle</option>
+  <option value="business">Business</option>
+  <option value="politics">Politics</option>
+  <option value="society">Society</option>
+  <option value="environment">Environment</option>
+  <option value="science-tech">Science &amp; tech</option>
+</template>
+
+<section class="login" id="login" hidden>
+  <h2>Newsroom</h2>
+  <p>Demo of the editorial system. Log in as the admin.</p>
+  <form id="login-form">
+    <label for="user">User</label>
+    <input id="user" value="admin" readonly>
+    <label for="password">Password (ADMIN_PASSWORD)</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button class="primary" type="submit">Log in</button>
+    <div class="status err" id="login-status"></div>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>Newsroom</h1>
+    <nav role="tablist">
+      <button role="tab" data-tab="draft" aria-selected="true">In draft <span id="count-draft"></span></button>
+      <button role="tab" data-tab="published" aria-selected="false">Published <span id="count-published"></span></button>
+    </nav>
+    <button class="secondary" id="logout">Log out</button>
+  </header>
+  <main>
+    <section class="data" aria-labelledby="data-title">
+      <h2 id="data-title">Data</h2>
+      <div class="data-row">
+        <div class="grow"><strong>Guardian corpus</strong> <span class="meta">data/external/guardian, DVC</span><div id="corpus"></div></div>
+        <button class="secondary" id="update-corpus" title="newsroom-simulator downloads every missing Guardian day up to yesterday into data/, then dvc add and push; drafts are not touched">Update Guardian data</button>
+      </div>
+      <div class="data-row">
+        <div class="grow"><strong>Newsroom database</strong> <span class="meta">PostgreSQL newsroom, through article-service</span><div id="oltp"></div></div>
+        <button class="secondary" id="sync-oltp" title="newsroom-simulator creates a draft for every corpus article the newsroom database does not hold yet; nothing is published, the Guardian API is not called">Sync OLTP</button>
+        <button class="danger" id="init-oltp" title="newsroom-simulator empties the newsroom database (every article and writer; admin and staff stay), then syncs the corpus into it as drafts; needs ALLOW_RESET=true">Init OLTP</button>
+      </div>
+      <div class="data-row">
+        <div class="grow"><strong>Lakehouse</strong> <span class="meta">bucket lake, Airflow DAG newsroom_cdc_hourly</span><div id="lakehouse"></div></div>
+        <button class="danger" id="init-lakehouse" title="newsroom-simulator runs the Airflow DAG lakehouse_init: pause newsroom_cdc_hourly, delete its runs, recreate the slot lake_cdc, delete raw, staging, clean and features, unpause; the DAG then catches up with a new snapshot; needs ALLOW_RESET=true">Init lakehouse</button>
+      </div>
+      <div class="status" id="gap"></div>
+      <div class="status" id="bulk-status"></div>
+    </section>
+    <div class="toolbar">
+      <span class="grow" id="hint"></span>
+      <span id="updated"></span>
+      <button class="primary" id="publish-all" title="newsroom-simulator publishes every draft under its true Guardian section">Publish all (Guardian section)</button>
+      <button class="secondary" id="refresh">Refresh</button>
+    </div>
+    <div id="list"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+const LIMIT = 200;
+const sectionNames = {};
+for (const o of document.getElementById("section-options").content.children) sectionNames[o.value] = o.textContent;
+let tab = "draft";
+const chosen = {};
+
+const token = () => sessionStorage.getItem("token");
+
+async function call(method, path, body, headers = {}) {
+  const init = { method, headers: { Accept: "application/json", ...headers } };
+  if (token()) init.headers.Authorization = "Bearer " + token();
+  if (body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
+  const resp = await fetch(path, init);
+  const data = await resp.json().catch(() => ({}));
+  if (resp.status === 401 && path !== "/auth/login") { logout(); throw new Error("session expired, log in again"); }
+  if (!resp.ok) throw new Error(data.detail || data.title || ("HTTP " + resp.status));
+  return data;
+}
+
+const idPath = (id) => "/articles/" + encodeURIComponent(id);
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c !== null && c !== undefined) node.append(c);
+  return node;
+}
+
+function sectionSelect(value) {
+  const select = el("select", { "aria-label": "Section" });
+  if (!value) select.append(el("option", { value: "" }, "Choose a section"));
+  select.append(document.getElementById("section-options").content.cloneNode(true));
+  select.value = value || "";
+  return select;
+}
+
+const when = (t) => t ? new Date(t).toLocaleString() : "";
+
+function articleHead(a) {
+  return [
+    el("h3", {}, a.headline),
+    el("div", { class: "meta" }, a.id + " · " + a.author_id + " · changed " + when(a.updated_at)),
+    a.standfirst ? el("p", { class: "standfirst" }, a.standfirst) : null,
+    a.body ? el("details", {}, el("summary", {}, "Text"), el("div", {}, a.body)) : null,
+  ];
+}
+
+async function act(status, button, run) {
+  button.disabled = true;
+  status.className = "status"; status.textContent = "…";
+  try { await run(); await load(); }
+  catch (e) { status.className = "status err"; status.textContent = e.message; button.disabled = false; }
+}
+
+function draftCard(a) {
+  const status = el("span", { class: "status" });
+  const suggestion = a.suggested_section
+    ? el("span", { class: "chip ok", title: "suggested " + when(a.suggested_at) }, "Model: " + sectionNames[a.suggested_section])
+    : el("span", { class: "chip wait" }, "Waiting for the model…");
+  const select = sectionSelect(chosen[a.id] || a.suggested_section);
+  select.addEventListener("change", () => { chosen[a.id] = select.value; });
+  const ask = el("button", { class: "secondary" }, "Ask model now");
+  ask.addEventListener("click", () => act(status, ask, () => call("POST", idPath(a.id) + "/suggest").then(() => { delete chosen[a.id]; })));
+  const publish = el("button", { class: "primary" }, "Publish");
+  publish.addEventListener("click", () => {
+    if (!select.value) { status.className = "status err"; status.textContent = "choose a section"; return; }
+    act(status, publish, () => call("POST", idPath(a.id) + "/publish", { final_section: select.value }).then(() => { delete chosen[a.id]; }));
+  });
+  return el("article", { class: "card" }, ...articleHead(a), el("div", { class: "actions" }, suggestion, select, publish, ask, status));
+}
+
+const LABEL_FINAL_AFTER_MS = 24 * 3600 * 1000;
+
+function sectionFinal(a) {
+  return Date.now() >= Date.parse(a.published_at) + LABEL_FINAL_AFTER_MS;
+}
+
+function publishedCard(a) {
+  const status = el("span", { class: "status" });
+  const meta = el("span", { class: "meta" }, "published " + when(a.published_at) + " by " + a.published_by);
+  if (sectionFinal(a)) {
+    return el("article", { class: "card" }, ...articleHead(a),
+      el("div", { class: "actions" }, el("span", { class: "chip" }, sectionNames[a.section]), meta,
+        el("span", { class: "meta", title: "The section is final 24 h after publication (design F4)" }, "section final")));
+  }
+  const select = sectionSelect(a.section);
+  const save = el("button", { class: "secondary" }, "Change section");
+  save.addEventListener("click", () => {
+    if (select.value === a.section) { status.className = "status"; status.textContent = "same section"; return; }
+    act(status, save, () => call("PATCH", idPath(a.id), { section: select.value }, { "If-Match": String(a.lock_version) }));
+  });
+  return el("article", { class: "card" }, ...articleHead(a),
+    el("div", { class: "actions" },
+      el("span", { class: "chip" }, sectionNames[a.section]), meta, select, save, status));
+}
+
+async function load() {
+  const list = document.getElementById("list");
+  try {
+    const [drafts, published] = await Promise.all([
+      call("GET", "/articles?status=draft&limit=" + LIMIT),
+      call("GET", "/articles?status=published&limit=" + LIMIT),
+    ]);
+    const cap = (n) => "(" + (n >= LIMIT ? LIMIT + "+" : n) + ")";
+    document.getElementById("count-draft").textContent = cap(drafts.items.length);
+    document.getElementById("count-published").textContent = cap(published.items.length);
+    const items = (tab === "draft" ? drafts : published).items;
+    document.getElementById("publish-all").hidden = tab !== "draft";
+    document.getElementById("hint").textContent = tab === "draft"
+      ? "Most recently changed first. suggestion-worker adds the model's section within seconds."
+      : "Most recently changed first. A new section is a correction of the label.";
+    document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+    showOltp();
+    list.replaceChildren(...(items.length
+      ? items.map(tab === "draft" ? draftCard : publishedCard)
+      : [el("div", { class: "empty" }, tab === "draft" ? "No drafts. Press Sync OLTP in the Data panel, or load a few: make simulate CMD=load FROM=2026-07-01 LIMIT=20" : "Nothing published yet.")]));
+  } catch (e) {
+    list.replaceChildren(el("div", { class: "empty status err" }, e.message));
+  }
+}
+
+function show() {
+  const logged = !!token();
+  document.getElementById("login").hidden = logged;
+  document.getElementById("app").hidden = !logged;
+  if (logged) { load(); showCorpus(); showLakehouse(); resumeJob(); }
+}
+
+async function resumeJob() {
+  try {
+    const job = await call("GET", "/simulator/jobs/current");
+    if (job.state === "running") { await followJob(); await Promise.all([load(), showCorpus(), showLakehouse()]); }
+  } catch (e) { /* no job yet */ }
+}
+
+function logout() { sessionStorage.removeItem("token"); show(); }
+
+document.getElementById("login-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const status = document.getElementById("login-status");
+  status.textContent = "";
+  try {
+    const out = await call("POST", "/auth/login", { user_id: document.getElementById("user").value, password: document.getElementById("password").value });
+    if (out.role !== "admin") throw new Error("this page is for the admin");
+    sessionStorage.setItem("token", out.access_token);
+    document.getElementById("password").value = "";
+    show();
+  } catch (e) { status.textContent = e.message; }
+});
+
+for (const b of document.querySelectorAll("nav button")) {
+  b.addEventListener("click", () => {
+    tab = b.dataset.tab;
+    for (const o of document.querySelectorAll("nav button")) o.setAttribute("aria-selected", String(o === b));
+    load();
+  });
+}
+document.getElementById("refresh").addEventListener("click", load);
+function jobLine(job) {
+  const counts = Object.entries(job.counts).map(([k, v]) => k.replaceAll("_", " ") + " " + v).join(", ") || "nothing yet";
+  const tail = job.error ? " — " + job.error : (job.errors.length ? " — " + job.errors[0] : "");
+  return job.kind + " " + job.state + ": " + counts + tail;
+}
+const JOB_BUTTONS = ["update-corpus", "sync-oltp", "init-oltp", "init-lakehouse", "publish-all"];
+const periods = { corpus: null, oltp: null, keySet: true };
+function setBusy(busy) {
+  for (const id of JOB_BUTTONS) document.getElementById(id).disabled = busy || (id === "update-corpus" && !periods.keySet);
+}
+function showGap() {
+  const gap = document.getElementById("gap");
+  const c = periods.corpus, o = periods.oltp;
+  gap.className = "status";
+  if (!c || !c.days) { gap.textContent = "No corpus yet: press Update Guardian data (or make dvc-pull)."; return; }
+  if (!o || !o.last_day) { gap.textContent = "The database is empty: press Sync OLTP to create the corpus as drafts."; return; }
+  gap.textContent = o.last_day < c.last_day
+    ? "The database ends on " + o.last_day + ", the corpus on " + c.last_day + ": Sync OLTP creates the missing drafts."
+    : "The database covers the corpus period.";
+}
+async function showOltp() {
+  const line = document.getElementById("oltp");
+  try {
+    const s = await call("GET", "/articles/summary");
+    periods.oltp = s;
+    const undated = s.undated ? ", " + s.undated + " without a date" : "";
+    line.textContent = s.first_day
+      ? s.first_day + " → " + s.last_day + " · " + s.days + " days · " + s.drafts + " drafts · " + s.published + " published" + undated
+      : "empty" + undated;
+  } catch (e) { line.textContent = "unknown (" + e.message + ")"; }
+  showGap();
+}
+async function showLakehouse() {
+  const line = document.getElementById("lakehouse");
+  try {
+    const l = await call("GET", "/simulator/lakehouse/status");
+    if (!l.airflow_set) { line.textContent = "unknown: no AIRFLOW_ADMIN_PASSWORD for newsroom-simulator"; return; }
+    const last = l.last_run ? "last hour " + (l.last_run.data_interval_end || "?").slice(0, 16).replace("T", " ") + " " + l.last_run.state : "no runs yet";
+    line.textContent = last + " · " + l.runs + " runs" + (l.cdc_paused ? " · paused" : "") + (l.allow_reset ? "" : " · ALLOW_RESET off: init disabled");
+  } catch (e) { line.textContent = "unknown (" + e.message + ")"; }
+}
+async function showCorpus() {
+  const line = document.getElementById("corpus");
+  try {
+    const st = await call("GET", "/simulator/status");
+    const c = st.corpus;
+    periods.corpus = c;
+    periods.keySet = st.guardian_key_set;
+    const gaps = c.missing_days.length ? " · " + c.missing_days.length + " missing" : "";
+    const dvc = st.dvc_enabled ? (st.dvc_version ? " · DVC " + st.dvc_version.slice(0, 8) : " · DVC: not added yet") : " · DVC off";
+    const key = st.guardian_key_set ? "" : " · no GUARDIAN_API_KEY: update disabled";
+    line.textContent = c.days
+      ? c.first_day + " → " + c.last_day + " · " + c.days + " days" + gaps + " · " + c.articles + " articles" + dvc + key
+      : "none yet" + key;
+    document.getElementById("update-corpus").disabled = !st.guardian_key_set;
+  } catch (e) { line.textContent = "unknown (" + e.message + ")"; }
+  showGap();
+}
+async function followJob() {
+  const status = document.getElementById("bulk-status");
+  setBusy(true);
+  try {
+    for (;;) {
+      const job = await call("GET", "/simulator/jobs/current");
+      status.className = job.state === "running" ? "status" : (job.state === "failed" || job.counts.failed ? "status err" : "status ok");
+      status.textContent = jobLine(job);
+      if (job.state !== "running") return;
+      await new Promise((done) => setTimeout(done, 1000));
+    }
+  } finally { setBusy(false); }
+}
+async function runJob(path, label) {
+  const status = document.getElementById("bulk-status");
+  status.className = "status"; status.textContent = label + ": starting…";
+  try {
+    await call("POST", path);
+    await followJob();
+  } catch (e) { status.className = "status err"; status.textContent = label + " failed: " + e.message; setBusy(false); }
+  await Promise.all([load(), showCorpus(), showLakehouse()]);
+}
+document.getElementById("publish-all").addEventListener("click", () => {
+  if (confirm("Publish every draft under its true Guardian section? Drafts not in the corpus stay drafts.")) runJob("/simulator/publish-all", "Publish all");
+});
+document.getElementById("update-corpus").addEventListener("click", () => {
+  if (confirm("Download every missing Guardian day up to yesterday (at most 300 API calls) and push the new DVC version? Drafts are not changed.")) runJob("/simulator/corpus/update", "Update Guardian data");
+});
+document.getElementById("sync-oltp").addEventListener("click", () => {
+  if (confirm("Create a draft for every corpus article that is not in the newsroom database yet? Nothing is published; suggestion-worker then classifies the new drafts.")) runJob("/simulator/oltp/sync", "Sync OLTP");
+});
+document.getElementById("init-oltp").addEventListener("click", () => {
+  if (prompt("Init OLTP deletes every article and writer in the newsroom database, then creates the corpus again as drafts. The lakehouse keeps its history and sees the deletes as changes. Type init to go on.") === "init") runJob("/simulator/oltp/init", "Init OLTP");
+});
+document.getElementById("init-lakehouse").addEventListener("click", () => {
+  if (prompt("Init lakehouse deletes raw, clean and features in the bucket lake, every run of newsroom_cdc_hourly and the slot lake_cdc; the DAG then starts again with a new snapshot of the database. Type init to go on.") === "init") runJob("/simulator/lakehouse/init", "Init lakehouse");
+});
+document.getElementById("logout").addEventListener("click", logout);
+setInterval(() => { if (token() && tab === "draft" && !document.querySelector("select:focus, details[open]")) load(); }, 5000);
+show();
+</script>
+</body>
+</html>

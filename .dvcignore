@@ -1,0 +1,6 @@
+# Add patterns of files dvc should ignore, which could improve
+# the performance. Learn more at
+# https://dvc.org/doc/user-guide/dvcignore
+# Hidden temporary files of the corpus writer (newsroom-simulator): a partition or _corpus.json being written
+.date=*.tmp-*
+._corpus.json.tmp-*

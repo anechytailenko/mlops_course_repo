@@ -1,0 +1,9 @@
+# Only what the build needs: no generated spec, no editor or OS files.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!migrations/
+!seed/
+**/*_test.go

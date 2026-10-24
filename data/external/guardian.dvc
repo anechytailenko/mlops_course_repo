@@ -1,0 +1,6 @@
+outs:
+- md5: d8067229f3f11f9954f6845ecda6b521.dir
+  size: 225786148
+  nfiles: 407
+  hash: md5
+  path: guardian

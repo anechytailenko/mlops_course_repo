@@ -1,0 +1,25 @@
+{
+  "articles": 3,
+  "day": "2026-10-23",
+  "fetched_at": "2026-11-28T12:00:00+00:00",
+  "files": {
+    "page-1.json": {
+      "articles": 3,
+      "sha256": "ce6ab995988e9965eb5f8e81a1080f9344ac2a03ef3aa498ff75a32e4dd3df2b"
+    }
+  },
+  "pages": 1,
+  "published_on_day": 0,
+  "query": {
+    "from-date": "2026-10-23",
+    "order-by": "oldest",
+    "page-size": "200",
+    "show-fields": "headline,standfirst,bodyText,firstPublicationDate,lastModified,productionOffice,lang",
+    "show-tags": "contributor",
+    "to-date": "2026-10-23",
+    "type": "article",
+    "use-date": "last-modified"
+  },
+  "total": 270,
+  "writer_version": 1
+}

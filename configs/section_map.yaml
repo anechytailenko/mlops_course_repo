@@ -1,0 +1,41 @@
+# Guardian sectionId -> Newsroom class (design 5.1). Decided 2026-11-28 from the cold-start window
+# (articles first published 2026-07-01 .. 2026-09-30, 15 824 articles, 70 sectionId values).
+# `classes` must equal the rows of the sections table (migration 00001); a test checks it.
+# A section that is neither mapped nor excluded is "unmapped": left out, and counted by monitoring (6.9).
+version: 1
+
+classes: [sport, arts, screen, lifestyle, business, politics, society, environment, science-tech]
+
+map:
+  football: sport
+  sport: sport
+  music: arts
+  stage: arts
+  books: arts
+  artanddesign: arts
+  culture: arts
+  film: screen
+  tv-and-radio: screen
+  games: screen
+  lifeandstyle: lifestyle
+  food: lifestyle
+  travel: lifestyle
+  fashion: lifestyle
+  wellness: lifestyle
+  thefilter: lifestyle
+  thefilter-us: lifestyle
+  business: business
+  money: business
+  media: business
+  politics: politics
+  law: politics
+  society: society
+  education: society
+  global-development: society
+  inequality: society
+  environment: environment
+  technology: science-tech
+  science: science-tech
+
+# Known sections that are out of scope (design 4): opinion, and regional desks whose section is a place, not a topic.
+exclude: [commentisfree, world, us-news, uk-news, australia-news, news]

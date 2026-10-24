@@ -1,0 +1,7 @@
+[core]
+    autostage = false
+    remote = minio
+    analytics = false
+['remote "minio"']
+    url = s3://dvc/newsroom
+    endpointurl = http://localhost:9000

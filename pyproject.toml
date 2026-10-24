@@ -5,13 +5,17 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "boto3>=1.43.117",
     "deltalake==1.6.6",
+    "duckdb==2.0.1",
     "dvc-s3==3.3.0",
     "dvc[s3]==3.67.1",
-    "feast==0.66.0",
+    "feast[duckdb]==0.66.0",
     "mlflow==3.16.1",
     "pandas>=2.3.3",
+    "psycopg[binary]>=3.2",
     "pyarrow>=25.0.1",
+    "pyyaml>=6.0",
     "scikit-learn>=1.9.1",
 ]
 
@@ -20,4 +24,18 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
     "ruff>=0.17.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.7,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "news"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+markers = [
+    "integration: needs the services of docker compose (make up); skipped when they are down",
 ]

@@ -1,3 +1,4 @@
+# CI on a clean runner (design 6.4): lint, then the unit tests; no services, no secrets.
 name: lint
 
 on: [push, pull_request]
@@ -8,5 +9,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/article-service/go.mod
+          cache-dependency-path: |
+            services/article-service/go.sum
+            services/newsroom-simulator/go.sum
       - run: make setup
       - run: make lint
+      - run: make test

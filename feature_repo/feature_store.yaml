@@ -1,0 +1,13 @@
+# Feast repository of Newsroom (design 5.3; plan 6.1). The offline store is the Delta table
+# features.author_stats in the bucket lake, read by the DuckDB offline store (news.feature_store adds
+# the MinIO secret). Registry and online store are local files under data/, not in git; run
+# make feast-apply to rebuild them. The online store is used from Lab 4 (materialize).
+project: newsroom
+provider: local
+registry: data/registry.db
+offline_store:
+  type: duckdb
+online_store:
+  type: sqlite
+  path: data/online_store.db
+entity_key_serialization_version: 3

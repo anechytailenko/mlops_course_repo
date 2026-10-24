@@ -16,5 +16,9 @@ __pycache__/
 # macOS
 .DS_Store
 
-# DVC
-/data/
+# DVC: data lives in the remote; git keeps only the .dvc pointer files.
+# No rule for data/ here: DVC skips .dvc files under git-ignored paths, even re-included ones.
+# Each dvc add writes a .gitignore next to its data (data/external/.gitignore hides guardian/).
+
+# Feast registry and online store, rebuilt by make feast-apply (plan 6.1)
+feature_repo/data/

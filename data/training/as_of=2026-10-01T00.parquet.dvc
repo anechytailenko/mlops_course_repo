@@ -1,0 +1,5 @@
+outs:
+- md5: 74bd89661bab2c1a278875b3b67726cc
+  size: 23302526
+  hash: md5
+  path: as_of=2026-10-01T00.parquet

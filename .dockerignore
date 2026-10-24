@@ -1,0 +1,13 @@
+# Build context of docker/trainer (the repository root): never secrets, data or local environments.
+.env
+.git
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+data
+feature_repo/data
+mlruns
+services
+tests
+docs

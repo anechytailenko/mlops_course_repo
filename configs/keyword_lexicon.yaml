@@ -1,0 +1,27 @@
+# Keyword baseline (design 5.4 "Baseline"; plan 7.2): words and phrases per class, matched case-
+# insensitively as whole words in the model's text input (headline + standfirst + body[:300]).
+# Written by hand from the section names and common Guardian vocabulary, not fitted on data.
+# Every class of configs/section_map.yaml must have a list; a test checks it.
+version: 1
+
+keywords:
+  sport: [football, match, goal, league, cup, premier league, world cup, champions league, cricket, tennis, rugby, golf,
+          olympic, olympics, athlete, coach, manager, striker, squad, tournament, wimbledon, formula one, f1, boxing,
+          season, fixture, transfer, win, defeat, semi-final, final]
+  arts: [album, song, band, singer, concert, festival, music, novel, book, author, poet, poetry, theatre, play, opera,
+         ballet, gallery, exhibition, artist, painting, sculpture, museum, musician, gig, tour]
+  screen: [film, movie, cinema, director, actor, actress, box office, tv, television, series, episode, netflix, bbc one,
+           drama, documentary, streaming, video game, games, gaming, sitcom, oscar, oscars, trailer]
+  lifestyle: [recipe, recipes, cook, cooking, food, restaurant, chef, dinner, wine, travel, holiday, hotel, beach, fashion,
+              style, dress, beauty, wellness, sleep, relationship, dating, garden, gardening, home, best]
+  business: [economy, economic, inflation, interest rates, bank, markets, shares, stock, investors, company, companies,
+             profit, profits, sales, retail, chief executive, ceo, tariffs, trade, jobs, wages, mortgage, pensions, media]
+  politics: [minister, prime minister, government, parliament, mp, mps, labour, conservative, tory, tories, reform uk,
+             election, vote, starmer, chancellor, policy, home secretary, court, judge, law, legal, lords, councillors]
+  society: [nhs, hospital, patients, health, school, schools, pupils, teachers, university, students, education, housing,
+            homeless, homelessness, poverty, charity, care, social care, police, prison, children, families, mental health]
+  environment: [climate, climate crisis, emissions, carbon, net zero, pollution, wildlife, species, nature, biodiversity,
+                weather, heatwave, flood, floods, drought, wildfire, renewable, solar, wind, fossil fuel, oil, environment]
+  science-tech: [science, scientists, research, researchers, study, space, nasa, planet, physics, ai, artificial
+                 intelligence, technology, tech, apple, google, microsoft, meta, openai, software, app, data, robot,
+                 chip, chips, internet, social media]

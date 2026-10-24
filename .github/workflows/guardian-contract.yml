@@ -1,0 +1,32 @@
+# Daily contract check of the Guardian Content API (design 7.3): one live /search call, compared with
+# the fields our code relies on (internal/guardian of newsroom-simulator). It runs on a schedule and by hand only, never on push
+# or pull requests: code from a branch or a fork never runs with the key.
+name: guardian-contract
+
+on:
+  schedule:
+    - cron: "17 6 * * *"      # 06:17 UTC every day; scheduled runs use the default branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardian-contract
+  cancel-in-progress: false
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    environment: guardian      # the key is an environment secret, released only to runs from main
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/newsroom-simulator/go.mod
+          cache-dependency-path: services/newsroom-simulator/go.sum
+      - name: One live /search call against the contract
+        env:
+          GUARDIAN_API_KEY: ${{ secrets.GUARDIAN_API_KEY }}
+        run: make contract
