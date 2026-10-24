@@ -22,6 +22,7 @@ input example. Adapter: the rest of training never imports mlflow.
 import json
 import os
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import version
@@ -137,10 +138,12 @@ class MlflowTracker:
             return found.experiment_id
         return mlflow.create_experiment(self.experiment, artifact_location=self.artifact_location)
 
-    def log(self, report: RunReport, lineage: Lineage, examples: pd.DataFrame) -> TrackedRun:
-        """Logs the run; examples are a few training_dataset rows, the input example of the models."""
+    def log(self, report: RunReport, lineage: Lineage, examples: pd.DataFrame,
+            extra_tags: Mapping[str, str] | None = None) -> TrackedRun:
+        """Logs the run; examples are a few training_dataset rows, the input example of the models;
+        extra_tags go on every run (a reproduction adds reproduces=<run_id>)."""
         experiment_id = self.experiment_id()
-        tags = {**lineage.tags(), "split": json.dumps(report.split.describe(), ensure_ascii=False)}
+        tags = {**lineage.tags(), "split": json.dumps(report.split.describe(), ensure_ascii=False), **(extra_tags or {})}
         requests = requests_from_examples(examples, report.defaults.classes)
         with mlflow.start_run(experiment_id=experiment_id, run_name=f"train as_of={report.as_of:%Y-%m-%dT%H}",
                               tags=tags) as parent:

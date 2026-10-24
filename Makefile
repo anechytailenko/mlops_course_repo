@@ -11,7 +11,7 @@ GO_SERVICE := services/article-service
 SIMULATOR := services/newsroom-simulator
 GO_MODULES := $(GO_SERVICE) $(SIMULATOR)
 
-.PHONY: setup lint test test-integration up down migrate seed run worker psql openapi docs corpus corpus-add dvc-push dvc-pull dvc-status contract simulate cdc-setup cdc-status cdc-peek cdc-advance cdc-raw cdc-gate-demo lake-history lake-sql feast-apply feast-ls entity-df training-dataset train snapshot snapshot-pull register models trainer-image
+.PHONY: setup lint test test-integration up down migrate seed run worker psql openapi docs corpus corpus-add dvc-push dvc-pull dvc-status contract simulate cdc-setup cdc-status cdc-peek cdc-advance cdc-raw cdc-gate-demo lake-history lake-sql feast-apply feast-ls entity-df training-dataset train snapshot snapshot-pull register models trainer-image reproduce
 
 setup:
 	uv sync
@@ -173,3 +173,8 @@ register:
 
 models:
 	uv run python -m news.training.registry show
+
+# Reproduce a tracked run from MLflow (plan 8.6): git_commit check, dvc pull of its snapshot, the same
+# training, macro-F1 within ±0.01. make reproduce RUN_ID=<nested run> | MODEL=news-section-classifier@champion
+reproduce:
+	uv run python -m news.training.reproduce $(if $(RUN_ID),--run-id $(RUN_ID)) $(if $(MODEL),--model $(MODEL))

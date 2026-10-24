@@ -219,20 +219,20 @@ Measured 2026-12-01: a second export of the same `as_of` gives the same md5; aft
 
 ```bash
 make train AS_OF=2026-10-01 TRACK=1 [GIT_COMMIT=<sha>]
-# MLflow: parent run b78979c3d773474ead2c90ddb6f3ed9b, data_version 74bd89661bab2c1a278875b3b67726cc, git_commit 1ff4aadc…
-#   keyword: run 7a0f2ddbe28f4be4902769d453ec6b2e, model models:/m-4c4e9049b1824cd2a04d0d22752366ad
-#   tfidf: run e57b52e9f7bf427cb57e4426feb67b66, model models:/m-31b4c636377b430990b884c24aef4365
+# MLflow: parent run <id>, data_version 74bd89661bab2c1a278875b3b67726cc, git_commit <HEAD>
+#   keyword: run <id>, model models:/m-…
+#   tfidf: run <id>, model models:/m-…
 ```
 
-Measured 2026-12-01 for model v1: the run read back from the server has every tag above, tfidf `test_macro_f1` 0.793, `gain_over_baseline` 0.205; the artifacts are in the bucket `mlflow`; the model loaded with `mlflow.pyfunc.load_model` from the laptop gives test macro-F1 0.793 on the snapshot's test rows. `git_dirty=false`: the working tree was exactly commit `1ff4aadc`. `git_dirty` is true when a tracked file is changed or a file git does not ignore is untracked (a module the code imports but the commit lacks); ignored files (`.env`, snapshot data) do not count.
+Measured 2026-12-01 for model v1: the run read back from the server has every tag above, tfidf `test_macro_f1` 0.793, `gain_over_baseline` 0.205; the artifacts are in the bucket `mlflow`; the model loaded with `mlflow.pyfunc.load_model` from the laptop gives test macro-F1 0.793 on the snapshot's test rows. The first tracked runs were deleted on 2026-12-01: their commit had been rewritten, so they could no longer be rebuilt from git; the runs of model v1 that count are those of the DAG below (commit `9f827cba`). `git_dirty` is true when a tracked file is changed or a file git does not ignore is untracked (a module the code imports but the commit lacks); ignored files (`.env`, snapshot data) do not count.
 
 **Model registry** (`news.training.registry.ModelRegistry`, plan 8.4): `make register RUN_ID=<nested run tfidf>` registers the run's pyfunc as a version of `news-section-classifier` and copies its lineage onto the version (`run_id`, `git_commit`, `git_dirty`, `data_version`, `as_of`, `feature_service`, `section_map_version`, `test_macro_f1`, `baseline_test_macro_f1`, `gain_over_baseline`). The alias: `@champion` only for the first version that beats the keyword baseline by ≥ 0.10 (design 5.4, condition 4) and was trained from a clean commit; every other version `@challenger`. Moving `@champion` later is a human decision (design 5.5). Registering a run twice changes nothing; a baseline run is refused.
 
 ```bash
-make register RUN_ID=e57b52e9f7bf427cb57e4426feb67b66
-# news-section-classifier v1 @champion: first version, gain over the baseline 0.205 ≥ 0.1, clean commit
+make register RUN_ID=<nested run tfidf>
+# news-section-classifier v4 @champion: first version, gain over the baseline 0.205 ≥ 0.1, clean commit
 make models
-# news-section-classifier v1 @champion  run e57b52e9…  as_of 2026-10-01T00:00:00+00:00  data_version 74bd89661bab2c1a278875b3b67726cc  git_commit 1ff4aadc  test_macro_f1 0.7933  gain 0.2051
+# news-section-classifier v4 @champion  run bf41cec9c3e94407b27f25b95dca2c27  as_of 2026-10-01T00:00:00+00:00  data_version 74bd89661bab2c1a278875b3b67726cc  git_commit 9f827cba  test_macro_f1 0.7933  gain 0.2051
 ```
 
 Measured 2026-12-01: `mlflow.pyfunc.load_model("models:/news-section-classifier@champion")` on the laptop gives test macro-F1 0.793 on the snapshot's test rows.
@@ -245,7 +245,7 @@ docker compose exec airflow-scheduler airflow dags unpause train_classifier
 docker compose exec airflow-scheduler airflow dags trigger train_classifier --conf '{"as_of": "2026-10-01"}'
 ```
 
-Measured 2026-12-01: the manual run with `as_of` 2026-10-01 read the same snapshot (9 722 rows, `data_version` `74bd8966…`) and logged tfidf validation 0.786 / test 0.793 / gain +0.205, the numbers of `make train`, as version 3 `@challenger` (the champion stays version 1). Unpausing also started the scheduled run of 2026-11-30 02:00, a real retraining: 15 860 examples, split → 11-08 / 11-09 → 11-15 / 11-16 → 11-29, tfidf test 0.784, keyword 0.588 → +0.196, version 2. Both runs `git_dirty=true`: the image was built before the 8.5 code was committed.
+Measured 2026-12-01, image built from commit `9f827cba` (`GIT_DIRTY=false`): the manual run with `as_of` 2026-10-01 read the same snapshot as `make train` (9 722 rows, `data_version` `74bd8966…`), logged tfidf validation 0.786 / test 0.793 / gain +0.205 (parent run `d97931a01b9e4ddda60551ea4b3a6310`, tfidf `bf41cec9c3e94407b27f25b95dca2c27`, keyword `0dcb37e1d07e4961815fb04e1f515fce`) and registered it as **version 4 `@champion`**: model v1 is released by the DAG; `models:/news-section-classifier@champion` loaded on the laptop gives test macro-F1 0.793. Versions 1–3 (the first runs, at a commit that was later rewritten) were deleted. A scheduled run (2026-11-30 02:00, image of an earlier, uncommitted state) showed the retraining path: 15 860 examples, split → 11-08 / 11-09 → 11-15 / 11-16 → 11-29, tfidf test 0.784, +0.196 over keyword; it was deleted with them and runs again next Monday.
 
 **Clean run, the evidence that newsroom looks like the Guardian API** (plan 5T, T6, 2026-11-30): *Init OLTP* (15 919 drafts, `created_at` = Guardian first publication − 1 h, 2026-06-30 → 2026-11-29), *Init lakehouse* (the first hourly run takes them as the snapshot), *Publish all* (15 919 publications at Guardian time, committed in one hour). The next run of `newsroom_cdc_hourly` loaded the 15 919 versions into 153 `event_date` partitions of `clean.articles` and recomputed 152 partitions of `author_stats` (2026-07-02 → 2026-11-30: 108 authors on 2 July, 738 on 1 August); `quality_check` passed on all of them. Then:
 

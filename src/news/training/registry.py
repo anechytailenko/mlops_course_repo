@@ -2,7 +2,7 @@
 (design 5.5 "Promotion", 6.1 "Version point", 6.4 "Reproducibility"; plan 8.4).
 
 ModelRegistry.register takes the nested run of the trained model (role candidate, plan 8.3) and
-registers its pyfunc as a new version. The version carries the tags a rebuild and a promotion
+registers its pyfunc as a new version (never a reproduction run, tag reproduces, plan 8.6). The version carries the tags a rebuild and a promotion
 need: run_id, git_commit, git_dirty, data_version, as_of, feature_service, section_map_version,
 test_macro_f1, baseline_test_macro_f1 and gain_over_baseline. Registering the same run twice
 returns the version it already has.
@@ -66,6 +66,8 @@ class ModelRegistry:
         run = self.client.get_run(run_id)
         if run.data.tags.get("role") != "candidate":
             raise RegistrationError(f"run {run_id} is not a trained model's run (role {run.data.tags.get('role')!r})")
+        if "reproduces" in run.data.tags:
+            raise RegistrationError(f"run {run_id} reproduces run {run.data.tags['reproduces']}; register that run instead")
         existing = self.version_of(run_id)
         if existing is not None:
             aliases = self.client.get_model_version(self.name, existing.version).aliases or ["none"]

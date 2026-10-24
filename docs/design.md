@@ -467,7 +467,7 @@ Model v1 is trained with `as_of` = 2026-10-01, so it has never seen the articles
 
 Results are logged to MLflow; the comparison report is attached to the challenger's run.
 
-**Registration** (`news.training.registry`, decided 2026-12-01). Every tracked model run is registered as a version of `news-section-classifier` with the tags `run_id`, `git_commit`, `git_dirty`, `data_version`, `as_of`, `feature_service`, `section_map_version`, `test_macro_f1`, `baseline_test_macro_f1`, `gain_over_baseline`. The first version gets `@champion` without a comparison only when it meets condition 4 and its run is from a clean commit (`git_dirty` false), so the champion can always be rebuilt; any other version gets `@challenger` and waits for conditions 1–5. Model v1 is version 1 `@champion` (run `e57b52e9f7bf427cb57e4426feb67b66`, gain +0.205, 2026-12-01).
+**Registration** (`news.training.registry`, decided 2026-12-01). Every tracked model run is registered as a version of `news-section-classifier` with the tags `run_id`, `git_commit`, `git_dirty`, `data_version`, `as_of`, `feature_service`, `section_map_version`, `test_macro_f1`, `baseline_test_macro_f1`, `gain_over_baseline`. The first version gets `@champion` without a comparison only when it meets condition 4 and its run is from a clean commit (`git_dirty` false), so the champion can always be rebuilt; any other version gets `@challenger` and waits for conditions 1–5. Model v1 is version 4 `@champion`, released by `train_classifier` (run `bf41cec9c3e94407b27f25b95dca2c27`, commit `9f827cba`, gain +0.205, 2026-12-01); versions 1–3 were deleted because their commit had been rewritten and could not rebuild them.
 
 ### 5.5 Human in the loop
 
@@ -952,7 +952,7 @@ Against the targets of 2: the model beats the baseline by +0.205 (target ≥ +0.
 
 Test F1 per class (model / baseline): sport 0.956 / 0.785, screen 0.824 / 0.608, lifestyle 0.820 / 0.550, arts 0.808 / 0.713, politics 0.778 / 0.578, environment 0.778 / 0.532, business 0.769 / 0.434, science-tech 0.748 / 0.553, society **0.658** / 0.541. The model's largest confusions on test: arts → screen (15) and → lifestyle (14), lifestyle → society (10) and society → lifestyle (12), environment → business (10): neighbouring sections whose Guardian boundaries are editorial rather than lexical.
 
-MLflow (experiment `news-section-classifier`, `make train AS_OF=2026-10-01 TRACK=1`, 2026-12-01): parent run `b78979c3d773474ead2c90ddb6f3ed9b`, nested runs `keyword` `7a0f2ddbe28f4be4902769d453ec6b2e` and `tfidf` `e57b52e9f7bf427cb57e4426feb67b66`; `data_version` `74bd89661bab2c1a278875b3b67726cc`, `git_commit` `1ff4aadc`, `git_dirty` false. Assumption: holdout results of retrained models are added here as they run.
+MLflow (experiment `news-section-classifier`, DAG `train_classifier` with `as_of` 2026-10-01, 2026-12-01): parent run `d97931a01b9e4ddda60551ea4b3a6310`, nested runs `keyword` `0dcb37e1d07e4961815fb04e1f515fce` and `tfidf` `bf41cec9c3e94407b27f25b95dca2c27` (version 4 `@champion`); `data_version` `74bd89661bab2c1a278875b3b67726cc`, `git_commit` `9f827cba`, `git_dirty` false; `make train AS_OF=2026-10-01 TRACK=1` gives the same numbers. Assumption: holdout results of retrained models are added here as they run.
 
 ### 7.3 Performance results
 
