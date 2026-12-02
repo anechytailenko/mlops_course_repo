@@ -11,7 +11,7 @@ GO_SERVICE := services/article-service
 SIMULATOR := services/newsroom-simulator
 GO_MODULES := $(GO_SERVICE) $(SIMULATOR)
 
-.PHONY: setup lint test test-integration up down migrate seed run worker psql openapi docs corpus corpus-add dvc-push dvc-pull dvc-status contract simulate cdc-setup cdc-status cdc-peek cdc-advance cdc-raw cdc-gate-demo lake-history lake-sql feast-apply feast-ls entity-df training-dataset train snapshot snapshot-pull register models trainer-image reproduce
+.PHONY: idempotency-check setup lint test test-integration up down migrate seed run worker psql openapi docs corpus corpus-add dvc-push dvc-pull dvc-status contract simulate cdc-setup cdc-status cdc-peek cdc-advance cdc-raw cdc-gate-demo lake-history lake-sql feast-apply feast-ls entity-df training-dataset train snapshot snapshot-pull register models trainer-image reproduce
 
 setup:
 	uv sync
@@ -128,6 +128,11 @@ lake-history:
 
 lake-sql:
 	uv run python -m news.cdc sql "$(Q)"
+
+# Plan 9.2: row counts of one raw hour in raw, clean and features; SAVE= before a rerun, AGAINST= after it (exit 1 if a count changed).
+# make idempotency-check HOUR=2026-11-30T18 [SAVE=before.json] [AGAINST=before.json]
+idempotency-check:
+	uv run python -m news.idempotency --hour $(HOUR) $(if $(SAVE),--save $(SAVE)) $(if $(AGAINST),--against $(AGAINST))
 
 # Feast (plan 6.1): register entity author, feature view author_stats and feature service
 # section_classifier_v1 over the Delta table features.author_stats; list what is registered.

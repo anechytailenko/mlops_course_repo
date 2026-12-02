@@ -82,6 +82,10 @@ class PartitionedDeltaTable:
         filters = [(self.partition, "=", value)] if value else None
         return self._table().to_pyarrow_table(filters=filters, columns=[self.partition]).num_rows
 
+    def version(self) -> int:
+        """Returns the version of the Delta table (one per commit), or -1 before the first write."""
+        return self._table().version() if self.exists() else -1
+
     def arrow(self) -> object:
         """Returns the current version as a pyarrow dataset for DuckDB, or an empty table of the
         schema before the first write."""

@@ -1,5 +1,6 @@
 """Unit tests of news.cdc.validate (the quality gate) and news.cdc.demo (the batch that must fail)."""
 
+import dataclasses
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -115,6 +116,18 @@ def test_the_demo_batch_fails_the_gate_on_both_checks() -> None:
     assert report.warnings == ["users: new columns user_role"]
     assert "18.2% > 5%" in str(failed.value)
     assert not store.keys("raw/newsroom/")
+
+
+def test_a_stale_demo_batch_is_replaced() -> None:
+    """A batch an older contract left behind (no column replayed) is rewritten, so the gate still
+    finds exactly the 4 planned bad rows; the real raw prefix is untouched."""
+    store = MemoryStore()
+    stale = [dataclasses.replace(r, row={k: v for k, v in r.row.items() if k != "replayed"}) for r in BadBatch(store).records()]
+    RawChangeWriter(store, DEMO_PREFIX).write_hour(DEMO_HOUR, stale)
+    BadBatch(store).write()
+    with pytest.raises(QualityGateError) as failed:
+        validate_hour(RawChangeWriter(store, DEMO_PREFIX), ChangeValidator(), DEMO_HOUR)
+    assert failed.value.report.bad == 4 and not store.keys("raw/newsroom/")
 
 
 def test_an_hour_extract_has_not_written_is_an_error() -> None:

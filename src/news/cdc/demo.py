@@ -53,9 +53,10 @@ class BadBatch:
                 for i, (table, op, row, moment) in enumerate(changes)]
 
     def write(self) -> str:
-        """Writes the batch once (a second call keeps it) and returns the hour label."""
-        if not self.raw.has_hour(self.hour):
-            self.raw.write_hour(self.hour, self.records())
+        """Deletes what an earlier demo left under the demo prefix and writes the batch of the current
+        contract, so the gate fails for the two planned breaks only; returns the hour label."""
+        self.raw.store.delete(self.raw.store.keys(f"{self.raw.prefix}/"))
+        self.raw.write_hour(self.hour, self.records())
         return hour_label(self.hour)
 
 

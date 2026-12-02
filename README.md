@@ -16,6 +16,11 @@ Design document: [`docs/design.md`](docs/design.md).
 |---|---|---|
 | Repository reproducible from a clean clone | [CI is green](https://github.com/anechytailenko/mlops_course_repo/actions/workflows/lint.yml); `make setup` and `make lint` succeed on a fresh clone | Lab 1 |
 | Design document exists and is current | [`docs/design.md`](docs/design.md) follows the template, every section filled or marked as an assumption | Lab 1 |
+| Data versioned | `make dvc-pull` on a clean clone restores the raw Guardian corpus (407 files, 216 MB, `guardian.dvc`) and the training snapshot of model v1 (md5 `74bd8966…`) from the DVC remote on MinIO, without a Guardian key; `dvc status` is up to date ([checked on a clean clone](#data-guardian-corpus-dvc)) | Lab 2 |
+| Pipeline idempotent | the hour 2026-11-30T18 of `newsroom_cdc_hourly` run twice: raw 15 919, `clean.articles` 15 919 of 31 838, `author_stats` 102 361 rows in 152 partitions, both times; `make idempotency-check HOUR=… SAVE=/AGAINST=` compares them ([both counts pasted in README](#run-newsroom-locally), paragraph *Idempotency, shown*) | Lab 2 |
+| Quality gate present | `make cdc-gate-demo` writes a broken hour (2 lost changes, a renamed column) and runs `newsroom_cdc_hourly` on it: `validate` fails with 4 of 22 bad rows (18.2% > 5%), nothing reaches clean; method, log and the two screenshots (red task, green run graph) in README, paragraph *Quality gate, shown* ([`news.cdc.validate`](src/news/cdc/validate.py)) | Lab 2 |
+| Experiments tracked | every training run in MLflow (http://localhost:5050, experiment `news-section-classifier`; `make train TRACK=1` or the DAG `train_classifier`) has parameters, validation and test metrics, `data_version` (md5 of its DVC snapshot, the `.dvc` pointer as an artifact) and `git_commit` + `git_dirty` ([`news.training.tracking`](src/news/training/tracking.py); [design 7.2](docs/design.md#72-experiment-results) lists the run ids of model v1) | Lab 2 |
+| Model registered with lineage | `news-section-classifier` version 4 `@champion` carries `data_version` `74bd8966…` and `git_commit` `9f827cba` (`make models`); one command rebuilds it from a clean clone: `make reproduce MODEL=news-section-classifier@champion` gives test macro-F1 0.7933, diff 0.0000 ([Reproduce a run](#reproduce-a-run)) | Lab 2 |
 
 ## Quick start
 
@@ -107,7 +112,7 @@ make cdc-advance       # move the slot past what is pending now; the DAG does th
 
 Edit an article on the demo site, then `make cdc-peek` shows one transaction (`B`, `R`, `U`, `C`); a second peek shows the same; after `make cdc-advance` nothing is pending. With `DECODE=1` the decoder (`news.cdc.PgOutputDecoder`, step 5.3) shows each change with the full row: an update of the status still carries the body, which PostgreSQL left out as unchanged TOAST and the decoder takes from the old row (`REPLICA IDENTITY FULL`); `users` rows never carry `password_hash`. Its unit tests run on real bytes recorded from PostgreSQL 16 (`tests/fixtures/pgoutput/article_life.json`; re-record with `uv run --env-file .env python tests/fixtures/pgoutput/record.py` after a schema change).
 
-**CDC DAG `newsroom_cdc_hourly`** (design 5.2; so far `extract >> validate >> transform >> load`). Unpause it on http://localhost:8083: it catches up hour by hour from 2026-11-29 (`CronDataIntervalTimetable("@hourly")`, one run at a time). Each run takes the changes committed before its interval end, writes them to `lake/raw/newsroom/<table>/hour=YYYY-MM-DDTHH/changes.parquet` and the hour's manifest, each object once (conditional PUT), and only then advances the slot; the first run also writes the snapshot of the rows that existed before the slot (`…/snapshot/rows.parquet`, op `S`). A rerun of an hour that is in raw reads nothing. The DAGs import `news` from `src/`, mounted into the Airflow containers (`PYTHONPATH`); the image `docker/airflow` is the official one plus `deltalake` and `duckdb` (psycopg 3, pyarrow and boto3 are already there). Publish a few drafts on the demo site, wait for the next hour's run (or clear and rerun it), then:
+**CDC DAG `newsroom_cdc_hourly`** (design 5.2; `extract >> validate >> transform >> load >> build_features >> quality_check`). Unpause it on http://localhost:8083: it catches up hour by hour from 2026-11-29 (`CronDataIntervalTimetable("@hourly")`, one run at a time). **Airflow 3 option chosen:** in Airflow 3 a cron schedule no longer has a data interval (`data_interval_start == data_interval_end`), so the DAG uses `schedule=CronDataIntervalTimetable(...)`: every run has the interval [hour, hour + 1) and every task keys its batch on `data_interval_start`, never on the current time. A run is named after `run_after`, the end of the interval: the hour 18:00–19:00 is `scheduled__…T19:00:00+00:00`. Each run takes the changes committed before its interval end, writes them to `lake/raw/newsroom/<table>/hour=YYYY-MM-DDTHH/changes.parquet` and the hour's manifest, each object once (conditional PUT), and only then advances the slot; the first run also writes the snapshot of the rows that existed before the slot (`…/snapshot/rows.parquet`, op `S`). A rerun of an hour that is in raw reads nothing. The DAGs import `news` from `src/`, mounted into the Airflow containers (`PYTHONPATH`); the image `docker/airflow` is the official one plus `deltalake` and `duckdb` (psycopg 3, pyarrow and boto3 are already there). Publish a few drafts on the demo site, wait for the next hour's run (or clear and rerun it), then:
 
 ```bash
 make cdc-raw                        # every hour in raw with its row counts, and the snapshot
@@ -121,7 +126,33 @@ make cdc-status                     # the slot moved: nothing pending
 make cdc-gate-demo   # broken batch in lake/raw/_demo_bad (2 lost edits, users.role renamed); DAG run on it → validate failed, 4 of 22 rows (18.2%)
 ```
 
-The real raw layer and the slot are not touched by the demo (`extract`, `transform` and `load` are skipped in that run).
+The real raw layer and the slot are not touched by the demo: with the conf `demo_prefix`/`demo_hour`, `extract` returns without reading the slot and `validate` reads `raw/_demo_bad`; every task after it is `upstream_failed`.
+
+**Quality gate, shown** (plan 9.3, 2026-12-01). The method: `news.cdc.demo.BadBatch` writes one hour of 22 changes the way `extract` would, with two breaks a real system can produce and OLTP cannot see:
+
+| Break | Rows | Check that catches it | Real cause it imitates |
+|---|---|---|---|
+| two articles jump from `lock_version` 1 to 3 | 2 of 20 `articles` | continuity | a change lost between the WAL and raw |
+| `users.role` arrives as `user_role` | 2 of 2 `users` | schema (a NOT NULL column missing) | a migration renamed a column without updating the contract |
+
+4 bad rows of 22 = 18.2% > 5%, so the task fails without a retry and nothing reaches clean. Each demo deletes the previous batch under `raw/_demo_bad` and writes the current one, so the gate fails for these two breaks only (a batch left by an older contract had failed on all 22 rows for a missing `replayed`).
+
+```bash
+make cdc-gate-demo
+# manual__2026-12-01T15:03:56.456305+00:00: failed (expected failed: validate stops the broken batch raw/_demo_bad hour=2026-11-28T12)
+# extract=success validate=failed transform, load, build_features, quality_check = upstream_failed
+# validate log: rows 22, bad 4, bad_share 0.1818 > 0.05, by_check {continuity: 2, schema: 2}, warnings [users: new columns user_role]
+#   articles demo/2026/nov/28/article-0 @ 0/D0000064: lock_version 1 -> 3: a lost change
+#   users profile/demo-0 @ 0/D00007D0: missing column role
+```
+
+The red task: the demo run `manual__2026-12-01T15:03:56…`, `validate` failed with the gate's message in its log (4 of 22 rows bad, 18.2% > 5%), the tasks after it `upstream_failed` (orange):
+
+![validate failed on the broken batch](docs/screenshots/quality-gate-red.png)
+
+A green run for comparison: an ordinary hourly run on real data, `scheduled__2026-12-01T23:00:00+00:00` (raw hour 2026-12-01T22), all six tasks successful, as are the runs before it in the grid:
+
+![a green run of newsroom_cdc_hourly](docs/screenshots/cdc-run-green.png)
 
 **Clean layer** (`news.cdc.transform`, `news.clean`): `transform` types the hour's `articles` changes into versions, `load` merges them into the Delta table `s3://lake/clean/articles` on (`article_id`, `version_id`). Two clocks (plan 5T): `valid_from` is the event time (`updated_at` of the row, Guardian time for a replayed article) and gives the partition `event_date`, like `date=D` of the corpus; `committed_at` and `ingested_hour` say when the change reached the WAL and which raw hour brought it (or `snapshot`). The table is the history: one row per version, in commit order; `valid_to` is computed from the next version (`LEAD`), the last version is the current state. Edit an article three times on the demo site, wait for the hour's run, then:
 
@@ -140,6 +171,30 @@ make lake-sql Q="SELECT event_date, count(*) AS authors, sum(author_articles_30d
 ```
 
 Clear that run's `build_features` and query again: the same rows.
+
+**Idempotency, shown** (plan 9.2, design 5.2 "Why it is idempotent"): `make idempotency-check` prints the row counts of one raw hour in all three layers; `SAVE=` keeps them before a rerun, `AGAINST=` compares after it (exit 1 if any count changed). The hour 2026-11-30T18 (the replay of 15 919 articles) was run twice on 2026-12-01: in Airflow 3 a run is named after its `run_after`, the end of the interval, so that hour is the run `scheduled__2026-11-30T19:00:00+00:00` (logical date 18:00), and `airflow tasks clear -s 2026-11-30T18:00 -e 2026-11-30T18:00` reran all six tasks green.
+
+```bash
+make idempotency-check HOUR=2026-11-30T18 SAVE=before.json
+# hour 2026-11-30T18
+#   raw                       articles=15919
+#   clean.articles            15919 versions ingested this hour, 31838 in total  (Delta version 1)
+#   features.author_stats     102361 rows in 152 partitions  (Delta version 1)
+docker compose exec airflow-scheduler airflow tasks clear newsroom_cdc_hourly -s 2026-11-30T18:00:00+00:00 -e 2026-11-30T18:00:00+00:00 -y
+# rerun: extract, validate, transform, load, build_features, quality_check — success
+make idempotency-check HOUR=2026-11-30T18 AGAINST=before.json
+# hour 2026-11-30T18
+#   raw                       articles=15919
+#   clean.articles            15919 versions ingested this hour, 31838 in total  (Delta version 1)
+#   features.author_stats     102361 rows in 152 partitions  (Delta version 2)
+# identical to before.json: every row count is the same
+```
+
+| Layer | First run | Rerun | Why |
+|---|---|---|---|
+| raw `hour=2026-11-30T18` | 15 919 | 15 919 | written once: `extract` finds the partition and reads nothing from the slot |
+| `clean.articles`, ingested this hour / total | 15 919 / 31 838 | 15 919 / 31 838 | merge on the version key inserts nothing (no new Delta commit) |
+| `features.author_stats`, rows / partitions | 102 361 / 152 | 102 361 / 152 | the touched partitions are overwritten with the same rows (Delta version 1 → 2) |
 
 **Quality check** (`news.quality`, plan 5.8): the last task, `quality_check`, checks the result after the input gate of `validate`: the hour's raw `articles` changes equal the versions in `clean.articles` with that `ingested_hour` (and the snapshot's), the slot holds under 256 MB of WAL, and in the run of 23:00 `author_stats` has exactly one row with shares summing to 1 for every author with a live article published in the last 30 days. Freshness in hours (from the newest `committed_at`) is logged, not enforced. A failed check fails the run without a retry; the task log shows the numbers, e.g. `reconciliation[2026-11-30T11]: raw 8 versions, clean 8 rows`.
 
@@ -276,6 +331,38 @@ make openapi           # regenerate api/openapi.yaml after an API change (make l
 make docs              # Swagger UI over the committed openapi.yaml at http://localhost:8081
 ```
 
+## Reproduce a run
+
+`make reproduce` rebuilds a tracked model run from its MLflow record alone (`news.training.reproduce`, plan 8.6, design 6.4) and never reads the lakehouse:
+
+1. the run: `RUN_ID=<nested model run>`, or `MODEL=news-section-classifier@champion` (alias → version → the run it was registered from);
+2. the code: `git_commit` of the run must be in the repository (a rewritten or unfetched commit is an error); HEAD at another commit or a changed working tree is a warning that names the `git checkout` to run;
+3. the data: the `.dvc` pointer logged on the parent run must name the run's `data_version`; `dvc pull` restores the snapshot from the DVC remote and its md5 is checked;
+4. the training: the same `TrainingRun` on that snapshot, with the run's `as_of` (hence the same windows) and seed;
+5. the comparison: validation and test macro-F1 against the recorded values, **tolerance ±0.01**, and `class_weight`, `C`, `max_features`, `seed` equal. The new run is logged with the tags `reproduces=<run_id>` and `reproduced=true|false`; `ModelRegistry` never registers it.
+
+Exit code 0: reproduced; 1: outside the tolerance or other parameters; 2: cannot reproduce (unknown commit, a pointer of other data, a snapshot whose md5 differs). In practice the difference is 0: the snapshot has the same bytes, `uv.lock` pins every library and the model is fitted with a fixed seed.
+
+From a clean clone, with the services of `make up` running (measured 2026-12-01):
+
+```bash
+git clone --branch lab-2 https://github.com/anechytailenko/mlops_course_repo.git && cd mlops_course_repo
+cp /path/to/your/.env .env      # the same credentials as the running stack
+make setup
+make reproduce MODEL=news-section-classifier@champion
+# run bf41cec9c3e94407b27f25b95dca2c27 (tfidf), as_of 2026-10-01T00:00:00+00:00, data_version 74bd89661bab2c1a278875b3b67726cc, git_commit 9f827cba
+# warning: HEAD is d867166a, the run used 9f827cba: git checkout 9f827cba rebuilds its exact code
+#   validation_macro_f1  recorded 0.7860  reproduced 0.7860  diff +0.0000
+#   test_macro_f1        recorded 0.7933  reproduced 0.7933  diff +0.0000
+#   class_weight         recorded balanced  reproduced balanced
+#   C                    recorded 1.0  reproduced 1.0
+#   max_features         recorded 50000  reproduced 50000
+#   seed                 recorded 0  reproduced 0
+# reproduced within ±0.01; logged as run c44116439b3c446b9fc5c1a93ad6b87f
+```
+
+The clone had no snapshot: `dvc pull` fetched `data/training/as_of=2026-10-01T00.parquet` (23.3 MB, md5 `74bd8966…`) from MinIO. The warning is expected, because `make reproduce` itself was committed after the champion. Following it, `git checkout 9f827cba` and `make train MODEL=tfidf SNAPSHOT=data/training/as_of=2026-10-01T00.parquet.dvc` on the champion's exact code gave the same validation 0.786 / test 0.793.
+
 ## Data: Guardian corpus (DVC)
 
 The Guardian corpus is an external source, kept outside the lakehouse (whose raw layer `raw/newsroom` is filled by CDC from Newsroom). It is every Guardian article whose **last modification** fell on day D (UTC), one partition per day: `data/external/guardian/date=D/page-N.json` holds the API response exactly as received, `_manifest.json` records the query (without the key), `fetched_at`, article counts and the sha256 of each page. A partition is written once; downloading a day that exists makes no API call.
@@ -284,22 +371,39 @@ The Guardian corpus is an external source, kept outside the lakehouse (whose raw
 |---|---|
 | Versioned with | DVC 3.67.1; one pointer file for the whole corpus, [`data/external/guardian.dvc`](data/external/guardian.dvc) |
 | Remote | S3-compatible: MinIO bucket `dvc`, prefix `newsroom` (`.dvc/config`; credentials come from `MINIO_ROOT_*` in `.env` at run time and are never stored) |
-| Data version | the `md5` in `guardian.dvc`; training runs record it as `data_version` |
+| Data version | the `md5` in `guardian.dvc` for the corpus; a training run records the md5 of its own snapshot `data/training/as_of=….parquet.dvc` as `data_version` (see [Reproduce a run](#reproduce-a-run)) |
 
 ```bash
 make up                                   # MinIO with the dvc bucket
-make dvc-pull                             # restores data/external/guardian from the remote
-uv run dvc status                         # "Data and pipelines are up to date." = files match the pointer
+make dvc-pull                             # restores every pointer in git: the corpus and the training snapshots
+uv run dvc status                         # "Data and pipelines are up to date." = files match the pointers
 ```
 
-Corpus version (tag `corpus-cold-start`; later versions only add days):
+**Checked on a clean clone** (2026-12-01, branch `lab-2` from GitHub, `.env` holding only `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`: no Guardian key, no other secret), with MinIO of `make up` running:
 
-| Days | Articles | First published in the cold-start window (2026-07-01 → 2026-09-30) | Size | `md5` of `guardian.dvc` |
+```bash
+git clone --branch lab-2 https://github.com/anechytailenko/mlops_course_repo.git && cd mlops_course_repo
+# before: data/external holds only guardian.dvc, data/training only as_of=2026-10-01T00.parquet.dvc
+make dvc-pull                             # 10 s
+# A       data/external/guardian/
+# A       data/training/as_of=2026-10-01T00.parquet
+# 409 files fetched and 408 files added
+uv run dvc status
+# Data and pipelines are up to date.
+make snapshot-pull DVC_FILE=data/training/as_of=2026-10-01T00.parquet.dvc
+# as_of=2026-10-01T00.parquet.dvc: 9722 rows, md5 74bd89661bab2c1a278875b3b67726cc checked
+```
+
+The corpus came back whole: 407 files, 216 MB, the days `date=2026-07-01` … `date=2026-11-29` (152 partitions) and `_corpus.json`, identical file by file to the working repository (`diff -rq`); the snapshot of model v1 came back with the md5 its MLflow runs record as `data_version`.
+
+Corpus versions (each new version only adds days; the version is the `md5` in `guardian.dvc` of a commit, checksum of the whole folder):
+
+| Days | Articles | First published in the cold-start window (2026-07-01 → 2026-09-30) | Files, size | `md5` of `guardian.dvc` |
 |---|---|---|---|---|
 | 2026-07-01 → 2026-11-26 (149) | 33 865 | 15 824 | 221.7 MB | `ec4e7b5757cdcb1347b5b37464f35454.dir` |
-| 2026-07-01 → 2026-11-27 (150), local, not pushed yet | 34 126 | 15 824 | | after `make corpus-add` |
+| **2026-07-01 → 2026-11-29 (152), current, pushed** (committed in `9f827cba`) | 34 365 | 15 824 | 407 files, 225.8 MB | `d8067229f3f11f9954f6845ecda6b521.dir` |
 
-**Size and sampling.** The corpus is slightly above the 200 MB guideline (221.7 MB) and is **not sampled**: the pages are kept exactly as the API returned them, so every article stays available to the simulator and to training. 25% of the articles were first published before the window (an article lies in the partition of its last edit); they stay in the raw pages and are skipped by the simulator and by training.
+**Size and sampling.** The corpus is slightly above the 200 MB guideline (225.8 MB) and is **not sampled**: the pages are kept exactly as the API returned them, so every article stays available to the simulator and to training. 25% of the articles were first published before the window (an article lies in the partition of its last edit); they stay in the raw pages and are skipped by the simulator and by training.
 
 Adding days: `make corpus` downloads every missing day up to yesterday (UTC), or `make corpus FROM=… TO=…` a range; both stay within `MAX_CALLS` (default 300) of the 500/day API quota, and days already present cost no call. The downloader is the Go `newsroom-simulator corpus`; it updates `data/external/guardian/_corpus.json` (period, missing days, articles, last run). Then `make corpus-add`, `make dvc-push`, and commit `data/external/guardian.dvc`.
 
@@ -359,6 +463,8 @@ docker-compose.yml           # PostgreSQL 16 (wal_level=logical), MinIO, the Go 
 docker/postgres/initdb/      # creates the four databases on first start
 docker/minio/                # creates the four buckets
 docker/airflow/init.sh       # airflow db migrate and the UI user from .env
+docker/mlflow/                # MLflow image (psycopg2, boto3) and the role and database mlflow
+docker/trainer/              # the trainer image of train_classifier: uv.lock + the code of one commit (make trainer-image)
 dags/                        # Airflow DAGs: hello (smoke test), newsroom_cdc_hourly (CDC → lakehouse), lakehouse_init (reset), guardian_corpus_daily (corpus download and replay), train_classifier (weekly training in the trainer image)
 services/article-service/    # Go product service (design 6.2):
   cmd/                       #   article-service, migrate, seed, openapi
@@ -382,10 +488,15 @@ src/news/                    # Python package: ML and data code
   clean.py                   #   clean.articles (Delta) and the DuckDB catalog
   features/                  #   labels (the label rule), author_stats (build_features)
   quality.py                 #   quality_check: raw = clean, slot lag, author_stats coverage
+  idempotency.py             #   make idempotency-check: row counts of one hour in raw, clean, features, before and after a rerun
   lake_reset.py              #   the steps of the DAG lakehouse_init (Init lakehouse)
   simulator_client.py        #   newsroom-simulator for guardian_corpus_daily
   feature_store.py           #   Feast over the lakehouse (DuckDB offline store, MinIO secret); features/definitions.py
                              #   features/entity_df.py: training examples from clean.articles or the corpus
+                             #   features/training_dataset.py (Feast point-in-time join), loaded.py (how far the lake is loaded),
+                             #   article_features.py and names.py (the model input, shared by training and serving)
+  training/                  #   split, keywords (baseline), tfidf, classifiers (factory), evaluate, run (TrainingRun, make train),
+                             #   snapshot (DVC), model (pyfunc), tracking (MLflow), registry (aliases), reproduce (make reproduce)
 feature_repo/                # feature_store.yaml, features.py (for the feast CLI); data/ is generated
 tests/unit, tests/integration
 pyproject.toml, uv.lock      # dependencies and pinned versions
